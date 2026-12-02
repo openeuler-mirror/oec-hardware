@@ -25,7 +25,7 @@ from tests.compatible.disk.common import raw_test
 class NvmeTest(Test):
     def __init__(self):
         Test.__init__(self)
-        self.requirements = ["nvme-cli"]
+        self.requirements = ["nvme-cli", "fio"]
         self.args = None
         self.device = None
         self.filename = "test.file"
