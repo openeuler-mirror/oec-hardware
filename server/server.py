@@ -464,7 +464,8 @@ def test_server(act):
     test server
     """
     valid_commands = ['rping', 'rcopy', 'ib_read_bw',
-                      'ib_write_bw', 'ib_send_bw', 'qperf', 'dpdk-testpmd']
+                      'ib_write_bw', 'ib_send_bw', 'qperf', 'iperf3',
+                      'dpdk-testpmd']
     cmd = request.values.get('cmd', '')
     pci_num = ""
     interface = ""
@@ -476,6 +477,8 @@ def test_server(act):
     if act == 'start':
         if cmd[0] == 'rping':
             cmd = ['rping', '-s']
+        if cmd[0] == 'iperf3':
+            cmd = ['iperf3', '-s']
         if 'ib_' in cmd[0]:
             ib_server_ip = request.values.get('ib_server_ip', '')
             try:
