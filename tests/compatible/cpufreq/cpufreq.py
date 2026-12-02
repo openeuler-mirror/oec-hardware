@@ -17,7 +17,7 @@ import argparse
 import os
 import resource
 from random import randint
-from time import sleep
+from time import sleep, time
 from threading import Thread
 from hwcompatible.env import CertEnv
 from hwcompatible.test import Test
@@ -35,6 +35,21 @@ FREQ_TOLERANCE = 0.01
 def freq_close(actual, target):
     """Check whether the actual frequency falls within ±1% of the target"""
     return abs(actual - target) <= target * FREQ_TOLERANCE
+
+
+def wait_freq(cpu, cpu_id, target, timeout=5):
+    """Poll until the CPU frequency settles within tolerance of target.
+
+    Returns the settled frequency, or the last reading on timeout.
+    """
+    deadline = time() + timeout
+    freq = cpu.get_freq(cpu_id)
+    while time() < deadline:
+        if freq is not False and freq_close(freq, target):
+            return freq
+        sleep(0.2)
+        freq = cpu.get_freq(cpu_id)
+    return freq
 
 
 class CPU:
@@ -421,8 +436,8 @@ class CPUFreqTest(Test):
         self.logger.info("The governor of CPU%s is %s." %
                          (target_cpu, target_cpu_governor))
 
-        target_cpu_freq = self.cpu.get_freq(target_cpu)
-        if not freq_close(target_cpu_freq, self.cpu.min_freq):
+        target_cpu_freq = wait_freq(self.cpu, target_cpu, self.cpu.min_freq)
+        if target_cpu_freq is False or not freq_close(target_cpu_freq, self.cpu.min_freq):
             self.logger.error("The freq of CPU%s(%d) is not scaling_min_freq(%d)." %
                               (target_cpu, target_cpu_freq, self.cpu.min_freq))
             return False
@@ -460,8 +475,8 @@ class CPUFreqTest(Test):
         self.logger.info("The governor of CPU%s is %s." %
                          (target_cpu, target_cpu_governor))
 
-        target_cpu_freq = self.cpu.get_freq(target_cpu)
-        if not freq_close(target_cpu_freq, self.cpu.max_freq):
+        target_cpu_freq = wait_freq(self.cpu, target_cpu, self.cpu.max_freq)
+        if target_cpu_freq is False or not freq_close(target_cpu_freq, self.cpu.max_freq):
             self.logger.error("The freq of CPU%s(%d) is not scaling_max_freq(%d)." %
                               (target_cpu, target_cpu_freq, self.cpu.max_freq))
             return False

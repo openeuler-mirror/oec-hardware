@@ -15,6 +15,7 @@
 
 import os
 import time
+import json
 import base64
 import argparse
 from urllib.parse import urlencode
@@ -27,7 +28,7 @@ from hwcompatible.constants import FILE_FLAGS, FILE_MODES
 class NetworkTest(Test):
     def __init__(self):
         Test.__init__(self)
-        self.requirements = ['ethtool', 'iproute', 'psmisc', 'qperf']
+        self.requirements = ['ethtool', 'iproute', 'psmisc', 'qperf', 'iperf3']
         self.device = None
         self.interface = None
         self.server_ip = ""
@@ -263,16 +264,17 @@ class NetworkTest(Test):
         Test tcp bandwidth
         :return:
         """
-        cmd = "qperf %s tcp_bw | grep 'bw' | grep -v 'tcp_bw' | awk '{print $3,$4}'" % self.server_ip
+        cmd = "iperf3 -c %s -t 30 -P 16 -J" % self.server_ip
         for _ in range(self.retries):
             result = self.command.run_cmd(cmd)
             if result[2] != 0:
                 continue
-            band_width = result[0].split()
-            if 'GB' in band_width[1]:
-                bandwidth = float(band_width[0]) * 8 * 1024
-            else:
-                bandwidth = float(band_width[0]) * 8
+            try:
+                data = json.loads(result[0])
+                bandwidth = data['end']['sum_sent']['bits_per_second'] / 1e6
+            except (ValueError, KeyError, TypeError):
+                self.logger.error("Parse iperf3 output failed.")
+                continue
 
             target_bandwidth = self.target_bandwidth_percent * self.speed
             self.logger.info(
@@ -398,12 +400,19 @@ class NetworkTest(Test):
             self.logger.error("Test tcp latency failed.")
             return False
 
+        self.call_remote_server('qperf', 'stop')
+
+        if not self.call_remote_server('iperf3', 'start'):
+            self.logger.error("start iperf3 server failed.")
+            return False
+
         self.logger.info("Testing tcp bandwidth...")
         if not self.test_tcp_bandwidth():
             self.logger.error("Test tcp bandwidth failed.")
+            self.call_remote_server('iperf3', 'stop')
             return False
 
-        self.call_remote_server('qperf', 'stop')
+        self.call_remote_server('iperf3', 'stop')
         return True
 
     def test_http(self):
