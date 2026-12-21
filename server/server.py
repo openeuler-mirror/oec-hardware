@@ -101,21 +101,27 @@ def get_job(host, oec_id, job):
     job = secure_filename(job)
     dir_job = os.path.join(dir_results, host, oec_id, job)
     json_info = os.path.join(dir_job, 'compatibility.json')
-    files = os.listdir(dir_job)
-    for file in files:
+    json_results = None
+    if not os.path.isdir(dir_job):
+        abort(404)
+    for file in os.listdir(dir_job):
         if "factory.json" in file:
             json_results = os.path.join(dir_job, file)
-    if not os.path.exists(json_info) or not os.path.exists(json_results):
+    if not os.path.exists(json_info) or json_results is None:
         abort(404)
 
     try:
         with open(json_info, 'r') as file_content:
             info = json.load(file_content)
+    except json.decoder.JSONDecodeError:
+        sys.stderr.write("The file %s is not json file.\n" % json_info)
+        abort(500)
+    try:
         with open(json_results, 'r') as file_content:
             results = json.load(file_content)
-    except json.decoder.JSONDecodeError as error:
-        sys.stderr.write("The file %s is not json file.\n")
-        return False
+    except json.decoder.JSONDecodeError:
+        sys.stderr.write("The file %s is not json file.\n" % json_results)
+        abort(500)
 
     return render_template('job.html', host=host, id=oec_id, job=job, info=info, results=results,
                            json_results=json_results)
@@ -135,19 +141,21 @@ def get_device(host, oec_id, job, interface):
     oec_id = secure_filename(oec_id)
     job = secure_filename(job)
     dir_job = os.path.join(dir_results, host, oec_id, job)
-    files = os.listdir(dir_job)
-    for file in files:
+    json_results = None
+    if not os.path.isdir(dir_job):
+        abort(404)
+    for file in os.listdir(dir_job):
         if "factory.json" in file:
             json_results = os.path.join(dir_job, file)
-    if not os.path.exists(json_results):
+    if json_results is None:
         abort(404)
 
     try:
         with open(json_results, 'r') as file_content:
             results = json.load(file_content)
-    except json.decoder.JSONDecodeError as error:
-        sys.stderr.write("The file %s is not json file.\n")
-        return False
+    except json.decoder.JSONDecodeError:
+        sys.stderr.write("The file %s is not json file.\n" % json_results)
+        abort(500)
 
     for testcase in results:
         device = testcase.get('device')
@@ -170,19 +178,21 @@ def get_devices(host, oec_id, job):
     oec_id = secure_filename(oec_id)
     job = secure_filename(job)
     dir_job = os.path.join(dir_results, host, oec_id, job)
-    files = os.listdir(dir_job)
-    for file in files:
+    json_devices = None
+    if not os.path.isdir(dir_job):
+        abort(404)
+    for file in os.listdir(dir_job):
         if "factory.json" in file:
             json_devices = os.path.join(dir_job, file)
-    if not os.path.exists(json_devices):
+    if json_devices is None:
         abort(404)
 
     try:
         with open(json_devices, 'r') as file_content:
             devices = json.load(file_content)
-    except json.decoder.JSONDecodeError as error:
-        sys.stderr.write("The file %s is not json file.\n")
-        return False
+    except json.decoder.JSONDecodeError:
+        sys.stderr.write("The file %s is not json file.\n" % json_devices)
+        abort(500)
 
     return render_template('devices.html', host=host, id=oec_id, job=job, devices=devices)
 
@@ -220,6 +230,8 @@ def get_log(host, oec_id, job, name):
     logpath = os.path.join(dir_job, name + '.log')
     if not os.path.exists(logpath):
         logpath = os.path.join(dir_job, 'job.log')
+    if not os.path.exists(logpath):
+        abort(404)
 
     with open(logpath, 'r') as file_content:
         log = file_content.read().split('\n')
@@ -236,7 +248,16 @@ def submit(host, oec_id, job):
     :param job:
     :return:
     """
+    host = secure_filename(host)
+    oec_id = secure_filename(oec_id)
+    job = secure_filename(job)
+    if not (host and oec_id and job):
+        abort(404)
     dir_job = os.path.join(dir_results, host, oec_id, job)
+    results_root = os.path.realpath(dir_results)
+    real_job_dir = os.path.realpath(dir_job)
+    if os.path.commonpath([results_root, real_job_dir]) != results_root:
+        abort(404)
     tar_job = dir_job + '.tar'
     json_cert = os.path.join(dir_job, 'compatibility.json')
     if not os.path.exists(json_cert) or not os.path.exists(tar_job):
@@ -244,14 +265,14 @@ def submit(host, oec_id, job):
 
     cert = ""
     try:
-        with open(secure_filename(json_cert), 'r') as file_content:
+        with open(json_cert, 'r') as file_content:
             cert = json.load(file_content)
     except json.decoder.JSONDecodeError:
-        sys.stderr.write("The file %s is not json file.\n")
-        return False
+        sys.stderr.write("The file %s is not json file.\n" % json_cert)
+        abort(500)
 
     attachment = ""
-    with open(secure_filename(tar_job), 'rb') as file_content:
+    with open(tar_job, 'rb') as file_content:
         attachment = base64.b64encode(file_content.read())
 
     form = {}
@@ -276,7 +297,7 @@ def submit(host, oec_id, job):
         flash('Submit test result successfully.', 'success')
     else:
         flash('Submit test result failed - {} {}'.format(res.code, res.msg), 'danger')
-    return redirect(request.referrer or url_for('get_job', host=host, id=id, job=job))
+    return redirect(request.referrer or url_for('get_job', host=host, oec_id=oec_id, job=job))
 
 
 @app.route('/api/job/upload', methods=['GET', 'POST'])
