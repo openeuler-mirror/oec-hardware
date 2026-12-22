@@ -266,7 +266,7 @@ class Job():
             return_code = False
 
         if reboot_flag:
-            if not self._delete_case(name):
+            if not self._delete_case(name, logger):
                 logger.error("Delete the data of test cases Failed!")
                 return_code = False
         if not subtests_filter:
@@ -285,6 +285,7 @@ class Job():
         :return: True if deletion was successful, False otherwise.
         :rtype: bool
         """
+        logger = logger or self.logger
         doc = Document(CertEnv.rebootfile, logger)
         if not doc.load():
             logger.error("Reboot file load failed.")
